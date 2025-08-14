@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jogo da Cobra</title>
+    <style>
+        #quadro {
+            border: 2px solid #000;
+            background: #ffc;
+            display: block;
+            margin: 0 auto;
+        }
+    </style>
+    <script src="https://code.jquery.com/jquery-3.7.1.slim.js"
+        integrity="sha256-UgvvN8vBkgO0luPSUl2s8TIlOSYRoGFAX4jlCIm9Adc=" crossorigin="anonymous"></script>
+</head>
+
+<body>
+    <canvas id="quadro" width="400" height="400"></canvas>
+
+    <script>
+        $(document).ready(function () {
+
+            const canvas = $("#quadro")[0];
+            const ctx = canvas.getContext("2d");
+            const bloco = 20; // tamanho do bloco
+            const snake = []; // array que guarda as partes da cobra
+            let pontuacao = 0; // pontuação inicial
+            let gameOver = false; // controla se o jogo acabou
+            let ultimoTempo = 0; // usado para controlar a velocidade
+            const intervaloMovimento = 120; // intervalo em ms entre movimentos
+            let iniciou = false; // controla se o jogo começou a se mover
+
+            // Objeto da comida
+            const obj2 = {
+                vx: 0, vy: 0,
+                x: bloco * 10, y: bloco * 10,
+                l: bloco, a: bloco,
+                cor: "red",
+                desenharObjeto: function () {
+                    ctx.fillStyle = this.cor;
+                    ctx.fillRect(this.x, this.y, this.l, this.a);
+                }
+            };
+
+            // Função que cria cada parte da cobra
+            function criaItemSnake() {
+                return {
+                    vx: 0, vy: 0, // começa parado
+                    x: bloco * 5, y: bloco * 5,
+                    l: bloco, a: bloco,
+                    cor: "blue",
+                    // atualiza a posição da parte da cobra
+                    atualiza: function () {
+                        this.x += this.vx;
+                        this.y += this.vy;
+                        // verifica colisão com as bordas
+                        if (this.x < 0 || this.x + this.l > canvas.width ||
+                            this.y < 0 || this.y + this.a > canvas.height) {
+                            gameOver = true;
+                        }
+                    },
+                    // desenha a parte da cobra
+                    desenharObjeto: function () {
+                        ctx.fillStyle = this.cor;
+                        ctx.fillRect(this.x, this.y, this.l, this.a);
+                    }
+                };
+            }
+
+            snake.push(criaItemSnake()); // adiciona a primeira parte da cobra
+
+
+            gerarComida(); // cria comida inicial
+            requestAnimationFrame(desenharTela); // inicia loop
+
+            // função para detectar colisão entre dois objetos
+            function detectaColisao(o1, o2) {
+                return (
+                    o1.x < o2.x + o2.l &&
+                    o1.x + o1.l > o2.x &&
+                    o1.y < o2.y + o2.a &&
+                    o1.y + o1.a > o2.y
+                );
+            }
+
+            // detecta colisão da cabeça da cobra com o próprio corpo
+            function detectaColisaoComSnake() {
+                for (let i = 1; i < snake.length; i++) {
+                    if (detectaColisao(snake[0], snake[i])) {
+                        gameOver = true;
+                        break;
+                    }
+                }
+                return gameOver;
+            }
+
+            // gera comida em posição aleatória sem sobrepor a cobra
+            function gerarComida() {
+                let novaX, novaY;
+                let colide;
+                do {
+                    novaX = Math.floor(Math.random() * (canvas.width / bloco)) * bloco;
+                    novaY = Math.floor(Math.random() * (canvas.height / bloco)) * bloco;
+                    colide = snake.some(parte => parte.x === novaX && parte.y === novaY);
+                } while (colide);
+                obj2.x = novaX;
+                obj2.y = novaY;
+            }
+
+            // função principal de atualização da tela
+            function desenharTela(tempoAtual) {
+                if (gameOver) {
+                    mostrarGameOver();
+                    return;
+                }
+
+                // só move a cobra se o jogo começou
+                if (iniciou && tempoAtual - ultimoTempo > intervaloMovimento) {
+                    // move cada parte para a posição da anterior
+                    for (let i = snake.length - 1; i > 0; i--) {
+                        snake[i].x = snake[i - 1].x;
+                        snake[i].y = snake[i - 1].y;
+                    }
+                    snake[0].atualiza(); // atualiza a cabeça
+                    ultimoTempo = tempoAtual;
+
+                    // verifica colisão da cabeça com o próprio corpo
+                    if (detectaColisaoComSnake()) {
+                        gameOver = true;
+                        mostrarGameOver();
+                        return;
+                    }
+
+                    // verifica colisão da cabeça com a comida
+                    if (detectaColisao(snake[0], obj2)) {
+                        const novo = criaItemSnake();
+                        const ultimo = snake[snake.length - 1];
+
+                        // Posiciona o novo pedaço atrás do último, mesmo se a cobra estiver parada
+                        novo.x = ultimo.x - (ultimo.vx || (snake[0].vx !== 0 ? Math.sign(snake[0].vx) * 2 : 0));
+                        novo.y = ultimo.y - (ultimo.vy || (snake[0].vy !== 0 ? Math.sign(snake[0].vy) * 2 : 0));
+                        novo.vx = ultimo.vx;
+                        novo.vy = ultimo.vy;
+
+                        snake.push(novo); // adiciona nova parte
+                        pontuacao++; // aumenta pontuação
+
+                        // reposiciona a comida aleatoriamente
+                        obj2.x = Math.random() * (canvas.width - obj2.l);
+                        obj2.y = Math.random() * (canvas.height - obj2.a);
+                    }
+                }
+
+                ctx.clearRect(0, 0, canvas.width, canvas.height); // limpa tela
+
+                // desenha a cobra e a comida
+                snake.forEach(p => p.desenharObjeto());
+                obj2.desenharObjeto();
+
+                // desenha pontuação
+                ctx.fillStyle = "black";
+                ctx.font = "20px Arial";
+                ctx.fillText("Pontuação: " + pontuacao, 10, 20);
+
+                requestAnimationFrame(desenharTela); // chama novamente a função
+            }
+
+            // mostra tela de game over
+            function mostrarGameOver() {
+                ctx.fillStyle = "rgba(0,0,0,0.5)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = "white";
+                ctx.font = "30px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 20);
+                ctx.font = "20px Arial";
+                ctx.fillText("Pontuação: " + pontuacao, canvas.width / 2, canvas.height / 2);
+                ctx.fillText("Pressione Espaço para reiniciar", canvas.width / 2, canvas.height / 2 + 40);
+            }
+
+            // controles do teclado
+            $(window).keydown(function (event) {
+                if (gameOver && event.which == 32) { // espaço reinicia
+                    document.location.reload();
+                }
+
+                // só começa a se mover quando pressionar uma tecla de direção
+                if (!iniciou && [37, 38, 39, 40].includes(event.which)) {
+                    iniciou = true;
+                }
+
+                // seta esquerda
+                if (event.which == 37 && snake[0].vx === 0) {
+                    snake[0].vx = -bloco;
+                    snake[0].vy = 0;
+                }
+                // seta direita
+                if (event.which == 39 && snake[0].vx === 0) {
+                    snake[0].vx = bloco;
+                    snake[0].vy = 0;
+                }
+                // seta cima
+                if (event.which == 38 && snake[0].vy === 0) {
+                    snake[0].vx = 0;
+                    snake[0].vy = -bloco;
+                }
+                // seta baixo
+                if (event.which == 40 && snake[0].vy === 0) {
+                    snake[0].vx = 0;
+                    snake[0].vy = bloco;
+                }
+            });
+
+          
+        });
+    </script>
+</body>
+</html>
